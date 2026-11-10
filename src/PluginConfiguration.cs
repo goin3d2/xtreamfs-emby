@@ -47,5 +47,15 @@ namespace XtreamFS
         public bool MovieDetails { get; set; }
         /// <summary>Download each movie's poster and backdrop into its folder.</summary>
         public bool MovieArtwork { get; set; }
+        /// <summary>Movie categories (IDs or names, comma-separated) whose films don't get full details.</summary>
+        public string MovieDetailsSkip { get; set; } = "";
+        /// <summary>Put each show's theme song (theme.mp3, from Plex's theme server) in its folder.</summary>
+        public bool SeriesThemes { get; set; }
+        /// <summary>TMDB API key (v3) or read access token (v4), to find each show's TVDB id.</summary>
+        public string TmdbApiKey { get; set; } = "";
+        /// <summary>Most shows looked up per refresh.</summary>
+        public int ThemeLookups { get; set; } = 500;
+        /// <summary>Look again for shows without a theme after this many days.</summary>
+        public double ThemeRetryDays { get; set; } = 30;
     }
 }

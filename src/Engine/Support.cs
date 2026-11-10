@@ -17,6 +17,7 @@ namespace XtreamFS.Engine
         public Dictionary<string, object> Last;
         public string Shrink;
         public Dictionary<string, object> Strm;
+        public Dictionary<string, object> Themes;
         public readonly List<Dictionary<string, object>> Changes = new List<Dictionary<string, object>>();
 
         public Action<string, long, long> PhaseChanged; // for the scheduled task's progress bar
@@ -45,7 +46,7 @@ namespace XtreamFS.Engine
             lock (_lock)
                 return new Dictionary<string, object>
                 {
-                    ["last"] = Last, ["shrink"] = Shrink, ["strm"] = Strm, ["changes"] = Changes.ToList(),
+                    ["last"] = Last, ["shrink"] = Shrink, ["strm"] = Strm, ["changes"] = Changes.ToList(), ["themes"] = Themes,
                 };
         }
 
@@ -57,6 +58,7 @@ namespace XtreamFS.Engine
                 Last = Json.Get(d, "last") as Dictionary<string, object>;
                 Shrink = Json.Get(d, "shrink") as string;
                 Strm = Json.Get(d, "strm") as Dictionary<string, object>;
+                Themes = Json.Get(d, "themes") as Dictionary<string, object>;
                 if (Strm != null) Strm["running"] = false;
                 Changes.Clear();
                 if (Json.Get(d, "changes") is List<object> l)
@@ -71,7 +73,7 @@ namespace XtreamFS.Engine
                 {
                     ["phase"] = Phase, ["detail"] = Detail, ["done"] = Done, ["total"] = Total,
                     ["eta"] = Eta, ["started"] = Started, ["last"] = Last, ["shrink"] = Shrink,
-                    ["strm"] = Strm, ["changes"] = Changes.ToList(),
+                    ["strm"] = Strm, ["changes"] = Changes.ToList(), ["themes"] = Themes,
                 };
         }
     }

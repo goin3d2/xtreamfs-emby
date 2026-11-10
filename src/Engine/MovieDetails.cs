@@ -62,6 +62,28 @@ namespace XtreamFS.Engine
             return o;
         }
 
+        /// <summary>A test for films whose details aren't fetched: those listed only in the given
+        /// movie categories (IDs or names, comma-separated, ignoring case).</summary>
+        public static Func<Dictionary<string, object>, bool> Skipped(string skipList, Catalog catalog)
+        {
+            var wanted = new HashSet<string>((skipList ?? "").Split(',').Select(x => x.Trim().ToLowerInvariant()).Where(x => x.Length > 0));
+            if (wanted.Count == 0) return m => false;
+            var skip = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var kv in catalog.MovieCategories)
+                if (wanted.Contains(kv.Key.ToLowerInvariant()) || wanted.Contains((kv.Value ?? "").Trim().ToLowerInvariant()))
+                    skip.Add(kv.Key);
+            foreach (var w in wanted) if (Naming.IsDigits(w)) skip.Add(w);
+            return m =>
+            {
+                if (skip.Count == 0) return false;
+                var cats = Json.Get(m, "_cats") as List<object>;
+                var list = cats != null && cats.Count > 0 ? cats.Select(Json.S).ToList()
+                    : new List<string> { Json.S(Json.Or(Json.Get(m, "_cat"), Json.Get(m, "category_id"))) }.Where(x => x.Length > 0).ToList();
+                if (list.Count == 0) list.Add("?");
+                return list.All(skip.Contains);
+            };
+        }
+
         /// <summary>The cached details for a movie, or null.</summary>
         public static Dictionary<string, object> Of(Dictionary<string, object> cache, Dictionary<string, object> m)
         {
@@ -69,18 +91,20 @@ namespace XtreamFS.Engine
             lock (cache) return Json.Get(Json.Get(cache, Key(m)), "i") as Dictionary<string, object>;
         }
 
-        public static int Pending(Dictionary<string, object> cache, Catalog catalog)
+        public static int Pending(Dictionary<string, object> cache, Catalog catalog, Func<Dictionary<string, object>, bool> skipped = null)
         {
-            lock (cache) return catalog.Movies.Select(Key).Distinct().Count(k => !cache.ContainsKey(k));
+            lock (cache) return catalog.Movies.Where(m => skipped == null || !skipped(m)).Select(Key).Distinct().Count(k => !cache.ContainsKey(k));
         }
 
         /// <summary>Fill the cache for every movie in the catalog that hasn't got details.</summary>
         public static async Task Fetch(XtreamClient xt, Catalog catalog, Dictionary<string, object> cache, Action save,
-                                       Status status, LogRing log, bool stripPrefix, CancellationToken ct, int workers = 2)
+                                       Status status, LogRing log, bool stripPrefix, CancellationToken ct, int workers = 2,
+                                       Func<Dictionary<string, object>, bool> skipped = null)
         {
             var now = Naming.Now();
             var todo = new List<(string key, Dictionary<string, object> m)>();
             var keys = new HashSet<string>();
+            int held = 0;
             lock (cache)
             {
                 var queued = new HashSet<string>();
@@ -88,6 +112,11 @@ namespace XtreamFS.Engine
                 {
                     var k = Key(m);
                     keys.Add(k);
+                    if (skipped != null && skipped(m))
+                    {
+                        if (!queued.Contains(k) && !cache.ContainsKey(k)) held++;
+                        continue;
+                    }
                     if (queued.Contains(k)) continue;
                     var c = Json.Get(cache, k) as Dictionary<string, object>;
                     if (c != null && (c.ContainsKey("i") || now - Naming.ToInt(Json.Get(c, "t")) < Retry)) continue;
@@ -97,9 +126,10 @@ namespace XtreamFS.Engine
                 // Forget films that are no longer in the catalog.
                 foreach (var k in cache.Keys.Where(k => !keys.Contains(k)).ToList()) cache.Remove(k);
             }
+            if (held > 0) log.Info($"Movie details: skipping {held} films in the skipped categories");
             if (todo.Count == 0)
             {
-                log.Info($"Movie details: all {keys.Count} cached");
+                log.Info($"Movie details: all {keys.Count - held} cached");
                 return;
             }
             var rate = Math.Max(0.05, xt.Delay + 0.25) / workers;

@@ -84,7 +84,7 @@ namespace XtreamFS.Engine
             }
             var c = _config();
             var sel = Selection.From(c);
-            bool extras = c.MovieDetails || c.MovieArtwork;
+            bool extras = c.MovieDetails || c.MovieArtwork || c.SeriesThemes;
             Action<string, long, long> onPhase = (phase, done, total) =>
             {
                 double frac = total > 0 ? (double)done / total : 0;
@@ -97,7 +97,8 @@ namespace XtreamFS.Engine
                     case "building": pct = extras ? 50 : 85; break;
                     case "details": pct = 52 + 28 * frac; break;
                     case "writing": pct = extras ? 80 + 5 * frac : 88 + 12 * frac; break;
-                    case "artwork": pct = 85 + 15 * frac; break;
+                    case "artwork": pct = 85 + (c.SeriesThemes ? 7 : 15) * frac; break;
+                    case "themes": pct = 92 + 8 * frac; break;
                     default: pct = 1; break;
                 }
                 progress?.Report(pct);
@@ -174,13 +175,15 @@ namespace XtreamFS.Engine
                 {
                     Nfo = c.WriteNfo, LockNfo = c.LockNfo, StripPrefix = c.StripPrefix,
                     MovieDetailsOn = c.MovieDetails, Artwork = c.MovieArtwork, Details = details, UserAgent = c.UserAgent,
+                    Themes = c.SeriesThemes ? new ThemeFinder(DataDir, Log, c.TmdbApiKey, c.ThemeLookups, c.ThemeRetryDays) : null,
                 };
+                var skipped = MovieDetails.Skipped(c.MovieDetailsSkip, catalog);
                 void Write() =>
                     writer.Sync(tree, frac => Status.SetPhase("writing", c.StrmFolder, (long)(frac * 1000), 1000));
                 if (c.MovieDetails && catalog.Movies.Count > 0)
                 {
                     // On a big first run, write the .strm files first so the library isn't held up for hours.
-                    if (MovieDetails.Pending(details, catalog) > 500)
+                    if (MovieDetails.Pending(details, catalog, skipped) > 500)
                     {
                         Status.SetPhase("writing", c.StrmFolder);
                         Write();
@@ -188,7 +191,7 @@ namespace XtreamFS.Engine
                     try
                     {
                         await MovieDetails.Fetch(xt, catalog, details, () => Store.WriteJson(detailsPath, details),
-                                                 Status, Log, c.StripPrefix, ct).ConfigureAwait(false);
+                                                 Status, Log, c.StripPrefix, ct, skipped: skipped).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex) // details are extra; the catalog itself is fine
@@ -204,6 +207,12 @@ namespace XtreamFS.Engine
                     Status.SetPhase("artwork", "", 0, writer.PendingArt);
                     await writer.DownloadArtAsync(ct, (done, total) => Status.SetPhase("artwork", "", done, total)).ConfigureAwait(false);
                 }
+                if (writer.PendingThemes > 0)
+                {
+                    Status.SetPhase("themes", "", 0, writer.PendingThemes);
+                    await writer.DownloadThemesAsync(ct, (done, total) => Status.SetPhase("themes", "", done, total)).ConfigureAwait(false);
+                }
+                Status.Themes = writer.Themes?.Summary();
                 Status.Last = new Dictionary<string, object>
                 {
                     ["time"] = Naming.Now(), ["result"] = "ok", ["files"] = (long)tree.Files.Count,

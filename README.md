@@ -15,6 +15,8 @@ It writes the same folder layout and file names as xtreamfs, so you can switch b
 - **Scheduled task** "Refresh xtreamfs catalog" runs every 12 hours by default. Change the schedule in Dashboard → Scheduled Tasks.
 - **Full movie details** (optional): one `get_vod_info` request per film, cached in `movie_details.json`, adds plot, genres, director, cast, release date, runtime, backdrop and trailer to each movie's `.nfo`. The first refresh takes a few hours on a big catalog; later ones only fetch new movies.
 - **Movie artwork** (optional): saves each movie's poster and backdrop next to it as `poster.jpg` and `fanart.jpg`, so Emby doesn't download its own.
+- **Skip details by category**: films only in the listed categories (IDs or names) don't get full details, which saves hours of requests on big categories you don't care about.
+- **Theme songs** (optional): saves each show's theme as `theme.mp3` in its folder, from Plex's theme server. Each show's TVDB id is looked up on TMDB once (needs a free TMDB API key), at most 500 shows per refresh by default; shows without a theme are checked again after 30 days. Emby picks the themes up at its next library scan.
 - **Shrink guard**: if the provider suddenly returns far fewer titles, the refresh stops before deleting files. **Accept the smaller library** on the Status tab lets the smaller catalog through.
 - **Show copies are merged.** A 4K or Dolby Vision copy of a show goes into the same folder with a ` - 4K` / ` - 4K DV` label, so it isn't listed as a second show.
 - **Stable paths.** A title keeps its path across refreshes, so Emby keeps its metadata and watch history.
@@ -93,6 +95,7 @@ The plugin keeps its state in Emby's data folder, under `data/xtreamfs/`:
 | `strm_manifest.json` | Files the plugin wrote |
 | `status.json` | Last refresh status |
 | `movie_details.json` | Full movie details cache (with **Full movie details** on) |
+| `themes.json` | Theme song lookups by TMDB id (with **Theme songs** on) |
 | `categories.json` | Provider categories and the titles in each, by Emby path and TMDB id (read by Emby Collections) ; a copy is also written to the top of the `.strm` folder |
 
 Deleting `episodes.json` makes the next refresh re-read every episode list. Deleting `state.json` lets paths be reassigned, which Emby will see as new items.

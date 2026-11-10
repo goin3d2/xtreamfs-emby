@@ -5,7 +5,7 @@ define(['loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-select'],
     var PHASES = {
         idle: 'Idle', categories: 'Reading categories', movies: 'Movie categories', series: 'Series categories',
         episodes: 'Downloading episode lists', building: 'Building folders', writing: 'Writing .strm files',
-        details: 'Downloading movie details', artwork: 'Downloading artwork'
+        details: 'Downloading movie details', artwork: 'Downloading artwork', themes: 'Finding theme songs'
     };
 
     function esc(s) {
@@ -77,8 +77,11 @@ define(['loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-select'],
                 ['StrmFolder', 'SeriesOverrides', 'MovieOverrides', 'ServerUrl', 'Username', 'UserAgent'].forEach(function (k) {
                     var el = $('#' + k); if (el && document.activeElement !== el) { el.value = c[k] || ''; }
                 });
-                ['ApiDelay', 'ShrinkGuardPercent', 'ShrinkGuardMin'].forEach(function (k) { $('#' + k).value = c[k]; });
-                ['MovieCategoryFolders', 'SeriesCategoryFolders', 'StripPrefix', 'WriteNfo', 'LockNfo', 'MovieDetails', 'MovieArtwork', 'ScanLibraryAfterRefresh']
+                ['ApiDelay', 'ShrinkGuardPercent', 'ShrinkGuardMin', 'ThemeLookups', 'ThemeRetryDays'].forEach(function (k) { $('#' + k).value = c[k]; });
+                if (document.activeElement !== $('#MovieDetailsSkip')) { $('#MovieDetailsSkip').value = c.MovieDetailsSkip || ''; }
+                $('#TmdbApiKey').value = '';
+                $('#xfsTmdbNote').textContent = c.TmdbApiKey ? 'Saved. Leave blank to keep it.' : 'Not set. Needed to find new themes.';
+                ['MovieCategoryFolders', 'SeriesCategoryFolders', 'StripPrefix', 'WriteNfo', 'LockNfo', 'MovieDetails', 'MovieArtwork', 'SeriesThemes', 'ScanLibraryAfterRefresh']
                     .forEach(function (k) { $('#' + k).checked = !!c[k]; });
                 $('#Password').value = '';
                 $('#xfsPassNote').textContent = c.Password ? 'Saved. Leave blank to keep it.' : 'Not set.';
@@ -117,7 +120,7 @@ define(['loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-select'],
                     if (s.total) {
                         pct = Math.round(s.done * 100 / s.total);
                         if (s.phase === 'writing') { detail = pct + '%'; }
-                        else { detail = fmtN(s.done) + ' of ' + fmtN(s.total) + ({ episodes: ' shows', details: ' movies', artwork: ' images' }[s.phase] || ' categories') + ' (' + pct + '%)'; }
+                        else { detail = fmtN(s.done) + ' of ' + fmtN(s.total) + ({ episodes: ' shows', details: ' movies', artwork: ' images', themes: ' shows' }[s.phase] || ' categories') + ' (' + pct + '%)'; }
                     }
                     var long = s.phase === 'episodes' || s.phase === 'details';
                     if (s.detail && s.phase !== 'writing') { detail += (detail ? '<br>' : '') + '<span class="xfs-muted">' + (long ? 'Now reading: ' : '') + esc(s.detail) + '</span>'; }
@@ -154,6 +157,7 @@ define(['loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-select'],
                     ['Files in the folder', st ? (st.running ? 'Writing…' : (st.error ? 'Failed' : fmtN(st.files))) : '–',
                         st && !st.running && !st.error ? fmtN(st.written) + ' written, ' + fmtN(st.removed) + ' removed ' + ago(st.time, now) : (st && st.error ? esc(st.error) : '')]
                 ];
+                if (s.themes) { cards.push(['Theme songs', fmtN(s.themes.found), fmtN(s.themes.none) + ' not on Plex, ' + fmtN(s.themes.noid) + ' without a TVDB id']); }
                 $('#xfsCards').innerHTML = cards.map(function (x) {
                     return '<div class="xfs-card"><h3>' + x[0] + '</h3><div class="xfs-big">' + x[1] + '</div><div class="xfs-muted xfs-small">' + x[2] + '</div></div>';
                 }).join('');
@@ -326,7 +330,12 @@ define(['loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-select'],
                 c.ApiDelay = parseFloat($('#ApiDelay').value) || 0;
                 c.ShrinkGuardPercent = parseFloat($('#ShrinkGuardPercent').value) || 0;
                 c.ShrinkGuardMin = parseInt($('#ShrinkGuardMin').value, 10) || 0;
-                ['MovieCategoryFolders', 'SeriesCategoryFolders', 'StripPrefix', 'WriteNfo', 'LockNfo', 'MovieDetails', 'MovieArtwork', 'ScanLibraryAfterRefresh']
+                c.MovieDetailsSkip = $('#MovieDetailsSkip').value.trim();
+                var tmdb = $('#TmdbApiKey').value.trim();
+                if (tmdb) { c.TmdbApiKey = tmdb; }
+                var lk = parseInt($('#ThemeLookups').value, 10); c.ThemeLookups = isNaN(lk) ? 500 : Math.max(0, lk);
+                var rd = parseFloat($('#ThemeRetryDays').value); c.ThemeRetryDays = isNaN(rd) ? 30 : Math.max(1, rd);
+                ['MovieCategoryFolders', 'SeriesCategoryFolders', 'StripPrefix', 'WriteNfo', 'LockNfo', 'MovieDetails', 'MovieArtwork', 'SeriesThemes', 'ScanLibraryAfterRefresh']
                     .forEach(function (k) { c[k] = $('#' + k).checked; });
                 saveConfig(c, 'Saved. The next refresh uses these settings.').then(function () {
                     loadConfig();

@@ -148,6 +148,15 @@
         <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="MovieArtwork" /><span>Download movie artwork</span></label>
         <div class="fieldDescription">Saves each movie's poster and backdrop next to it (poster.jpg, fanart.jpg), so Emby doesn't download its own. About 250 KB per movie. Turning it off deletes them.</div>
         <div class="fieldDescription">The provider doesn't have actor photos, age ratings or collections. With the .nfo files unlocked, Emby still adds those from TMDB at its own pace.</div>
+        <div class="inputContainer" style="margin-top:1.2em"><input is="emby-input" type="text" id="MovieDetailsSkip" label="Skip full details for these categories" /><div class="fieldDescription">Movie categories, by ID or name, comma-separated (for example <code>936, Unlabeled Movies</code>). Films only in these categories don't get full details; a film also in another category still does.</div></div>
+      </div>
+      <div class="verticalSection">
+        <h2>Theme songs</h2>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="SeriesThemes" /><span>Add theme songs to shows</span></label>
+        <div class="fieldDescription" style="margin-bottom:1.2em">Puts each show's theme (theme.mp3, from Plex's theme server) in its folder. Each show's TVDB id is looked up on TMDB once, so a TMDB API key is needed. Emby picks the themes up at its next library scan; turn on theme songs in each Emby app's display settings to hear them. Turning this off deletes them.</div>
+        <div class="inputContainer"><input is="emby-input" type="password" id="TmdbApiKey" label="TMDB API key" autocomplete="off" /><div class="fieldDescription"><span id="xfsTmdbNote"></span> A v3 API key or v4 read access token from themoviedb.org.</div></div>
+        <div class="inputContainer"><input is="emby-input" type="number" min="0" step="1" id="ThemeLookups" label="Shows looked up per refresh" /><div class="fieldDescription">Spreads a big catalog over several refreshes (about one show a second). Raise it for a one-off first pass.</div></div>
+        <div class="inputContainer"><input is="emby-input" type="number" min="1" step="1" id="ThemeRetryDays" label="Look again for shows without a theme after (days)" /></div>
       </div>
       <div class="verticalSection">
         <h2>Refresh</h2>

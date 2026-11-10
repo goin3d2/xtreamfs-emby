@@ -203,6 +203,16 @@ namespace XtreamFS.Engine
 
         /// <summary>Images the last sync found missing or changed; DownloadArtAsync fetches them.</summary>
         public int PendingArt => _downloads.Count;
+        /// <summary>Theme songs (ThemeFinder), or null when they're off.</summary>
+        public ThemeFinder Themes;
+        List<(string rel, string tmdb, long mtime)> _themeJobs = new List<(string, string, long)>();
+        public int PendingThemes => _themeJobs.Count;
+
+        static string DirName(string p)
+        {
+            var i = p.LastIndexOf('/');
+            return i > 0 ? p.Substring(0, i) : "";
+        }
 
         public StrmWriter(string root, string dataDir, LogRing log, Status status)
         {
@@ -259,6 +269,9 @@ namespace XtreamFS.Engine
                 }
 
                 var showsDone = new HashSet<string>(StringComparer.Ordinal);
+                // show folder -> TMDB id and mtime, for theme songs (first-seen order)
+                var themeShows = new List<(string dir, string tmdb, long mtime)>();
+                var themeSeen = new HashSet<string>(StringComparer.Ordinal);
                 // movie folder -> (file name, URL, mtime); folders in first-seen order
                 var art = new Dictionary<string, List<(string name, string url, long mtime)>>(StringComparer.Ordinal);
                 int n = 0, total = tree.Files.Count;
@@ -270,6 +283,12 @@ namespace XtreamFS.Engine
                     var slash = rel0.LastIndexOf('/');
                     var bas = dot > slash ? rel0.Substring(0, dot) : rel0;
                     Put(bas + ".strm", e.Url + "\n", e.Url, e.Mtime);
+                    if (Themes != null && e.Kind == 'e')
+                    {
+                        var showDir = DirName(DirName(bas)); // <show>/Season NN/<file>
+                        if (themeSeen.Add(showDir))
+                            themeShows.Add((showDir, Json.S(Naming.TmdbOf(e.Show)).Trim(), e.Mtime));
+                    }
                     var movie = e.Kind == 'm';
                     if (Nfo || (movie && (MovieDetailsOn || Artwork)))
                     {
@@ -321,6 +340,7 @@ namespace XtreamFS.Engine
                             _downloads.Add((rel, url, mtime));
                         }
                     }
+                _themeJobs = Themes != null ? Themes.Plan(themeShows, old, want, Full) : new List<(string, string, long)>();
                 foreach (var rel in old.Keys)
                 {
                     if (want.ContainsKey(rel)) continue;
@@ -438,6 +458,40 @@ namespace XtreamFS.Engine
             ct.ThrowIfCancellationRequested();
             _log.Info($"Artwork: {saved} saved, {failed} failed (tried again next refresh) in {(long)(DateTime.UtcNow - t0).TotalSeconds}s");
             return saved;
+        }
+
+        /// <summary>Look up and download the theme songs the last sync planned. Returns how many were saved.</summary>
+        public async System.Threading.Tasks.Task<long> DownloadThemesAsync(System.Threading.CancellationToken ct, Action<long, long> progress = null)
+        {
+            var jobs = _themeJobs;
+            var want = _want;
+            if (Themes == null || jobs.Count == 0 || want == null) return 0;
+            var gate = new object();
+            void SaveManifest() { lock (gate) Store.WriteJson(_manifestPath, want); }
+            long found = 0;
+            try
+            {
+                found = await Themes.Fetch(jobs, want, Full, SaveManifest, (done, total) =>
+                {
+                    if (_status.Strm != null)
+                        _status.Strm = new Dictionary<string, object>(_status.Strm) { ["themes_progress"] = new List<object> { done, total } };
+                    progress?.Invoke(done, total);
+                }, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (_status.Strm != null)
+                {
+                    var st = new Dictionary<string, object>(_status.Strm);
+                    st.Remove("themes_progress");
+                    st["themes"] = found;
+                    st["written"] = Naming.ToInt(Json.Get(st, "written")) + found;
+                    st["files"] = (long)want.Count;
+                    _status.Strm = st;
+                }
+                _themeJobs = new List<(string, string, long)>();
+            }
+            return found;
         }
     }
 }
